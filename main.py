@@ -1,4 +1,5 @@
 import os
+import redis
 from dotenv import load_dotenv
 
 from typing import Optional, Annotated
@@ -7,7 +8,7 @@ from pydantic import BaseModel
 from fastapi import FastAPI, Path, Depends
 from fastapi.responses import JSONResponse
 
-from sqlmodel import Field, Session, SQLModel, create_engine, select, col, text, delete
+from sqlmodel import Field, Session, SQLModel, create_engine, select, col, text, func
 
 app = FastAPI(
     title="Simple CRUD API w/ PostgreSQL",
@@ -44,11 +45,19 @@ def create_db_and_tables():
 
 def get_session():
     with Session(engine) as session:
+        print("Redis ping:", redis.Redis(host="redis").ping())
         yield session
 
 SessionDep = Annotated[Session, Depends(get_session)]
 
 app = FastAPI(dependencies=[Depends(create_db_and_tables, scope="lifespan")])
+
+class CreateTask(BaseModel):
+    title: Optional[str] = None
+
+class UpdateTask(BaseModel):
+    title: Optional[str] = None
+    done: Optional[bool] = None
 
 @app.get(
     "/",
@@ -58,16 +67,21 @@ app = FastAPI(dependencies=[Depends(create_db_and_tables, scope="lifespan")])
 async def root():
     return { "name": "Task API", "version": "2.0", "endpoints": ["/health", "/tasks", "/stats", "/reset"] }
 
-@app.get("/health")
-async def health_check():
-    return { "status": "ok" }
-
-class CreateTask(BaseModel):
-    title: Optional[str] = None
-
-class UpdateTask(BaseModel):
-    title: Optional[str] = None
-    done: Optional[bool] = None
+@app.get(
+    "/health",
+    summary="Health check endpoint",
+    description="Checks the health of the API and its database connection."
+)
+async def health_check(session: SessionDep):
+    try:
+        session.exec(text("SELECT 1"))
+    except Exception:
+        return JSONResponse(
+            status_code=503, 
+            content={"status": "error", "db": "down"}
+        )
+    
+    return {"status": "ok", "db": "ok"}
 
 @app.get(
     "/tasks",
@@ -80,7 +94,7 @@ async def get_task(
     done: Optional[bool] = None,
     search: Optional[str] = None,
 ) -> list[Task]:
-    statement = select(Task)
+    statement = select(Task).order_by(Task.id)
 
     if done is not None:
         statement = statement.where(Task.done == done)
@@ -210,14 +224,17 @@ async def delete_task(
     description="Retrieve statistics about tasks, including counts of completed and pending tasks."
 )
 async def get_task_stats(session: SessionDep):
-    total_tasks = session.exec(text("SELECT COUNT(*) FROM task")).scalar()
-    completed_tasks = session.exec(text("SELECT COUNT(*) FROM task WHERE done = TRUE")).scalar()
-    pending_tasks = session.exec(text("SELECT COUNT(*) FROM task WHERE done = FALSE")).scalar()
+    total = session.exec(select(func.count()).select_from(Task)).one()
+    done = session.exec(
+        select(func.count()).select_from(Task).where(Task.done == True)
+    ).one()
+
+    return {"total": total, "done": done, "open": total - done}
 
     return {
-        "total": total_tasks,
-        "done": completed_tasks,
-        "open": pending_tasks
+        "total": total,
+        "done": done,
+        "open": total - done
     }
 
 @app.post(

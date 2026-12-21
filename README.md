@@ -27,7 +27,7 @@ Set these in `.env` (see `.env.example`). `.env` is ignored by Git.
 | Method | Path | Description | Status codes |
 |---|---|---|---|
 | GET | `/` | API name and endpoints | 200 |
-| GET | `/health` | Health check | 200 |
+| GET | `/health` | Health check, including the database | 200, 503 |
 | GET | `/tasks` | List tasks (optional `done` and `search` filters) | 200 |
 | GET | `/tasks/{id}` | Get one task | 200, 404 |
 | POST | `/tasks` | Create a task | 201, 400 |
@@ -49,8 +49,12 @@ docker compose exec db psql -U postgres -d tasks -c "\dt"
 docker compose exec db psql -U postgres -d tasks -c "SELECT * FROM tasks ORDER BY id;"
 ```
 
-![Tasks table in psql](screenshot.png)
-
 ## Persistence
 
 Data is kept in a Docker volume, so it survives `docker compose down` followed by `docker compose up`. Running `docker compose down -v` deletes it.
+
+## Extras
+
+- **Health check:** `GET /health` runs `SELECT 1` against Postgres. It returns `200` with `db: "ok"`, or `503` if the database can't be reached. A load balancer stops sending traffic to a server that fails this check.
+- **Redis:** Compose also starts a Redis container, and the app pings it once on startup.
+- **Multi-stage Dockerfile:** dependencies are installed in a build stage and copied into a slim final image.
