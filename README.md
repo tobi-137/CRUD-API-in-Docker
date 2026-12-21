@@ -60,3 +60,20 @@ Try it with the app running:
 curl -i http://localhost:3000/tasks
 curl -i http://localhost:3000/tasks/999
 ```
+
+## Stage 3: Create, update and delete
+
+| Method | Path | Success | Errors |
+|---|---|---|---|
+| POST | `/tasks` | `201` and the new task | `400` if the title is missing or empty |
+| PUT | `/tasks/{id}` | `200` and the updated task | `400` if there is nothing valid to update, `404` if the id is unknown |
+| DELETE | `/tasks/{id}` | `204`, empty body | `404` if the id is unknown |
+
+Full cycle (replace `4` with the id returned by the first command):
+
+```bash
+curl -i -X POST http://localhost:3000/tasks -H "Content-Type: application/json" -d '{"title":"Learn Docker"}'
+curl -i -X PUT http://localhost:3000/tasks/4 -H "Content-Type: application/json" -d '{"done":true}'
+curl -i -X DELETE http://localhost:3000/tasks/4
+curl -i http://localhost:3000/tasks/4
+```

@@ -10,11 +10,12 @@ from fastapi.responses import JSONResponse
 from sqlmodel import Field, Session, SQLModel, create_engine, select, col, text, delete
 
 app = FastAPI(
-    title="Simple CRUD API w/ SQL",
-    description="A simple CRUD API w/ SQL database for managing tasks."
+    title="Simple CRUD API w/ PostgreSQL",
+    description="A simple CRUD API w/ PostgreSQL database for managing tasks."
 )
 
 class Task(SQLModel, table=True):
+    __tablename__ = "tasks"
     id: int | None = Field(default=None, primary_key=True)
     title: str = Field(index=True)
     done: bool | None = Field(default=False)
@@ -95,7 +96,7 @@ async def get_task(
     "/tasks/{id}",
     summary="Retrieve a specific task",
     description="Retrieve a specific task by its ID.",
-    response_model=list[TaskRead]
+    response_model=TaskRead
 )
 async def get_task(
     session: SessionDep,
@@ -116,7 +117,7 @@ async def get_task(
     status_code=201,
     summary="Create a new task",
     description="Create a new task with the provided details.",
-    response_model=list[TaskRead]
+    response_model=TaskRead
 )
 async def create_task(
     *, 
@@ -146,7 +147,7 @@ async def create_task(
     status_code=200,
     summary="Update an existing task",
     description="Update an existing task with the provided details.",
-    response_model=list[TaskRead]
+    response_model=TaskRead
 )
 async def update_task(
     session: SessionDep,
@@ -226,10 +227,13 @@ async def get_task_stats(session: SessionDep):
     response_model=list[TaskRead]
 )
 async def reset_tasks(session: SessionDep):
-    session.exec(delete(Task))
+    session.exec(text("TRUNCATE TABLE tasks RESTART IDENTITY"))
+
+    tasks = [Task(title=title) for title in seed_tasks]
+    session.add_all(tasks)
     session.commit()
-    session.add_all([Task(title=title) for title in seed_tasks])
-    session.commit()
-    for task in seed_tasks:
+
+    for task in tasks:
         session.refresh(task)
-    return seed_tasks
+
+    return tasks
