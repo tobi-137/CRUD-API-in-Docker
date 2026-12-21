@@ -77,3 +77,36 @@ curl -i -X PUT http://localhost:3000/tasks/4 -H "Content-Type: application/json"
 curl -i -X DELETE http://localhost:3000/tasks/4
 curl -i http://localhost:3000/tasks/4
 ```
+
+## Stage 4: Run the whole stack with one command
+
+This replaces the manual steps above. You only need Docker.
+
+First time only, if you don't already have a `.env` file:
+
+```bash
+cp .env.example .env
+```
+
+Stop the hand-run database if it is running, to free port 5432, then start everything:
+
+```bash
+docker stop taskdb
+docker compose up --build
+```
+
+- API: `http://localhost:3000`
+- Interactive docs: `http://localhost:3000/docs`
+
+Inside the Compose network the app reaches Postgres at the service name `db`, not `localhost`. The API waits until the database passes its health check.
+
+### Persistence
+
+Create a task, then restart the stack:
+
+```bash
+docker compose down
+docker compose up
+```
+
+The task is still there because the data is kept in a Docker volume. `docker compose down -v` deletes the volume and the data.
